@@ -2,7 +2,7 @@
 
 Confidential expense reimbursement for small teams. Claim amounts, policy limits, budgets and manager decisions are computed on-chain with **Zama FHEVM** on **BNB Smart Chain**, while the underlying numbers stay encrypted.
 
-> **Status: Step 1 of 6 — FHEVM risk probe.** Only the `RiskAdd` contract, its tests and a browser bench exist so far. The reimbursement contracts, ERC-7984 token, receipts, roles and full product UI come in later steps, and only after this probe is proven on BSC testnet.
+> **Status: Step 2 of 6 — main reimbursement contract + local test suite.** Step 1 (`RiskAdd` risk probe) is deployed and verified end-to-end on BSC testnet. The `AegisExpense` main contract, its test-only confidential token mock and 17 local FHEVM tests are complete. Testnet deployment and E2E (Step 3), role screens (Step 4), receipts (Step 5) and the demo flow (Step 6) come next.
 
 ---
 
@@ -18,11 +18,25 @@ The bench in `web/` runs one complete confidential flow:
 
 ### Scope and honest limits
 
-- This is a **risk probe**, not the product. There are no accounts, roles, receipts, tokens or policies yet.
-- It is **testnet only** (BSC testnet, chain ID 97, testnet BNB has no value).
+- `RiskAdd` is a **risk probe**, not the product. The main `AegisExpense` contract exists and is tested locally (Step 2), but its testnet deployment and the browser flows for roles, claims, receipts and cUSDC settlement arrive in Steps 3–5.
+- Everything targets **testnet only** (BSC testnet, chain ID 97; testnet assets have no value).
 - Inputs are `uint64` (0 to 18,446,744,073,709,551,615). FHE `add` wraps modulo 2^64 on overflow, so use small numbers for the probe; overflow protection belongs in the real contract in Step 2.
 - Local tests run on the Hardhat plugin's **cleartext simulation stack**, where a mock coprocessor executes the FHE operations. That harness intentionally exposes mock plaintexts in local calldata; real confidentiality only exists on an FHEVM network such as BSC testnet. Tests therefore assert the contract's own outputs (event payload contains only the handle) rather than mock calldata.
 - The last completed run is cached in the browser's `localStorage` on that device so a reload keeps the evidence trail. Clear site data to remove it. A later step will decide what the product may persist.
+
+---
+
+## Step 2 — AegisExpense main contract (local)
+
+`contracts/AegisExpense.sol` carries the confidential reimbursement flow; the full roles, data model and ACL matrix are in [`docs/step-2-contract-design.md`](./docs/step-2-contract-design.md).
+
+- **Owner** (`owner()` and `DEFAULT_ADMIN_ROLE`) creates a policy per category with an encrypted per-claim limit and encrypted budget (`createPolicy`), updates the limit (`updatePolicyLimit`), tops up the budget with overflow-safe encrypted addition (`fundPolicy`), and can pause a category (`setPolicyActive`). Policy values are decryptable only by the owner.
+- **Employees** (`EMPLOYEE_ROLE`) submit an encrypted amount plus a public receipt hash (`submitClaim`). The contract stores a snapshot encrypted compliance flag (`amount <= limit && amount <= remaining budget`) and reveals the amount to the employee and owner only. Employees can cancel their own pending claims.
+- **Managers** (`MANAGER_ROLE`) call `authorizeReview(claimId)` to get ACL access to a pending claim's amount and compliance flag, then `reviewClaim(claimId, approve)`. Approval re-checks the **current** encrypted limit and remaining budget, computes the encrypted effective approval and approved amount with `FHE.select`, and reserves the approved amount from that category's budget. Rejection and over-limit approvals reserve nothing. Managers cannot review their own claims.
+- **Accountants** (`ACCOUNTANT_ROLE`) call `payClaim(claimId)` to settle in confidential cUSDC through the ERC-7984 handle transfer overload. The contract grants transient ACL to the token via `FHE.allowTransient`, then tracks encrypted `outstandingAmount`, `paidAmount` and `paidInFull`. If the treasury is short the token transfers an encrypted zero, so the accountant can top up and retry; the outstanding balance is paid down, which prevents double payment.
+- **Public observers** see only metadata (claimant, category, receipt hash, status, timestamps, payout attempts) and opaque 32-byte handles. Decryption is gated by the FHEVM ACL.
+
+Local tests use the test-only `contracts/mocks/MockConfidentialUSDCMock.sol`; never deploy that mock. The production settlement target is the verified `cUSDCMock` on BSC testnet (`0xbD875FBC6048461f703691793049Da082CeF9e78`, chain ID 97). `AegisExpense` is **not deployed yet**; wiring an Ignition module and running the testnet E2E is Step 3.
 
 ---
 
@@ -30,19 +44,25 @@ The bench in `web/` runs one complete confidential flow:
 
 ```
 aegis-expense/
+├── docs/
+│   └── step-2-contract-design.md        # Roles, FHE flow, ACL matrix, settlement rules
 ├── contracts/
-│   └── RiskAdd.sol              # Step 1 contract: encrypted add, per-caller sum, ACL grants
+│   ├── RiskAdd.sol                      # Step 1: encrypted add, per-caller sum, ACL grants
+│   ├── AegisExpense.sol                 # Step 2 main reimbursement contract
+│   ├── interfaces/IConfidentialToken.sol # ERC-7984 handle-transfer surface used for settlement
+│   └── mocks/MockConfidentialUSDCMock.sol # Test-only token; never deploy
 ├── test/
-│   └── RiskAdd.ts               # Local FHEVM tests (node:test via Hardhat 3)
+│   ├── RiskAdd.ts                       # Local FHEVM tests for the probe
+│   └── AegisExpense.ts                  # Local FHEVM tests for the main contract
 ├── ignition/
-│   └── modules/RiskAdd.ts       # Hardhat Ignition deployment module
-├── hardhat.config.ts            # BSC testnet network + FHEVM plugin
-├── web/                         # Vite + React + TypeScript browser bench
-│   ├── src/App.tsx              # UI: inputs, live evidence trail, result
-│   ├── src/lib/riskAdd.ts       # Zama SDK setup, wallet helpers, full probe flow
-│   └── vite.config.ts           # envDir points to the repository-root .env
-├── .env.example                 # Template; copy to .env (ignored by git)
-└── package.json                 # Contracts / Hardhat project
+│   └── modules/RiskAdd.ts               # Step 1 Ignition deployment module
+├── hardhat.config.ts                    # BSC testnet network + FHEVM plugin + optimizer
+├── web/                                 # Vite + React + TypeScript browser bench
+│   ├── src/App.tsx                      # UI: inputs, live evidence trail, desktop side rails
+│   ├── src/lib/riskAdd.ts               # Zama SDK setup, wallet helpers, full probe flow
+│   └── vite.config.ts                   # envDir points to the repository-root .env
+├── .env.example                         # Template; copy to .env (ignored by git)
+└── package.json                         # Contracts / Hardhat project
 ```
 
 There are two npm packages on purpose: the root is the Hardhat 3 + FHEVM local test project, and `web/` is the browser app. Keeping them separate avoids a dependency clash between `@fhevm/hardhat-plugin-v3` (which needs `@fhevm/sdk` 0.14.x) and `@zama-fhe/sdk` 3.x.
@@ -59,7 +79,9 @@ npm install
 npm test
 ```
 
-Expected: **10 passing**. The suite covers:
+Expected: **27 passing** (10 `RiskAdd` + 17 `AegisExpense`).
+
+`RiskAdd` covers:
 
 - `17 + 25 = 42` decrypted for the caller;
 - distinct 32-byte handles for both operands and the sum;
@@ -71,6 +93,18 @@ Expected: **10 passing**. The suite covers:
 - a mixed batch (only one operand covered by the proof) is rejected;
 - a tampered proof is rejected;
 - a fresh run for the same caller replaces the stored sum (`100 + 250 = 350`).
+
+`AegisExpense` covers:
+
+- owner-only encrypted policy creation, limit updates, overflow-safe budget top-ups and category isolation;
+- employee-only encrypted claim submission, cancellation rules and input checks;
+- ACL isolation: policy values, claim amounts, compliance flags and payout figures are readable only by their intended parties; the public cannot decrypt any handle;
+- explicit manager `authorizeReview`, approve/reject flows, self-review rejection and role administration;
+- encrypted limit and budget re-checks at approval (over-limit claims, competing pending claims, a limit lowered after submission);
+- confidential cUSDC settlement, treasury shortfall handling, top-up and retry without double payment;
+- lifecycle events carry metadata and opaque handles, never clear amounts.
+
+The local tests run on Hardhat FHEVM's **cleartext simulation stack**. The harness intentionally exposes mock plaintexts in local calldata; real confidentiality is a property of the FHEVM network and is demonstrated on BSC testnet.
 
 Then check the browser app compiles:
 
@@ -196,6 +230,7 @@ Checked against the official Zama documentation (docs.zama.org) and the npm regi
 | `@fhevm/hardhat-plugin-v3` | 0.14.2 |
 | `@fhevm/sdk` (root, used by the plugin) | 0.14.10 |
 | `@fhevm/solidity` | 0.14.9 |
+| `@openzeppelin/contracts` | 5.1.0 |
 | `viem` | 2.58.15 |
 | `solc` | 0.8.27 |
 | `typescript` | 5.9.3 |
@@ -216,9 +251,9 @@ Zama SDK preset `bscTestnet` (chain ID 97) resolves the FHEVM host contracts and
 
 ## Roadmap (do not start until the previous step is demonstrated)
 
-1. **Risk probe** — this step: browser encrypt → on-chain add → decrypt on BSC testnet. *(Local half done; testnet run pending.)*
-2. Main reimbursement contract + test suite.
-3. Testnet deployment + end-to-end run.
+1. **Risk probe** — browser encrypt → on-chain add → decrypt on BSC testnet. *(Done: `RiskAdd` deployed and browser flow verified on BSC testnet.)*
+2. Main reimbursement contract + test suite. *(Done: `AegisExpense` + test-only token mock + 17 local FHEVM tests.)*
+3. Testnet deployment + end-to-end run. *(Next; not started, needs testnet funding and fresh approval.)*
 4. Screens: owner, employee, manager, accountant, public.
 5. Receipt image encryption + upload.
 6. README polish, demo data, demo video flow.
