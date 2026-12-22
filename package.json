@@ -4,6 +4,7 @@
     "@fhevm/sdk": "^0.14.10",
     "@nomicfoundation/hardhat-ignition": "^3.1.11",
     "@nomicfoundation/hardhat-toolbox-viem": "^5.0.7",
+    "@nomiclabs/hardhat-ethers": "^2.2.3",
     "@types/node": "^22.20.8",
     "dotenv": "^18.0.10",
     "hardhat": "^3.25.0",
@@ -22,6 +23,7 @@
   "scripts": {
     "build": "hardhat build",
     "test": "hardhat test",
-    "deploy:risk": "hardhat ignition deploy --network bscTestnet ignition/modules/RiskAdd.ts"
+    "deploy:risk": "hardhat ignition deploy --network bscTestnet ignition/modules/RiskAdd.ts",
+    "deploy:aegis": "npx hardhat run scripts/deploy_aegis.ts --network bscTestnet"
   }
 }
