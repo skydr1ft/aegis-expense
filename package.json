@@ -11,7 +11,8 @@
     "viem": "^2.58.15"
   },
   "dependencies": {
-    "@fhevm/solidity": "^0.14.9"
+    "@fhevm/solidity": "^0.14.9",
+    "@openzeppelin/contracts": "^5.1.0"
   },
   "name": "aegis-expense-contracts",
   "version": "0.1.0",

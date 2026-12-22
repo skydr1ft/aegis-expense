@@ -13,6 +13,12 @@ export default defineConfig({
   solidity: {
     // @fhevm/solidity requires solc 0.8.24 or later.
     version: '0.8.27',
+    settings: {
+      optimizer: {
+        enabled: true,
+        runs: 200,
+      },
+    },
   },
   networks: {
     // Used with `npx hardhat node`; the chain id stays 31337 for the local FHEVM stack.
