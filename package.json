@@ -1,0 +1,26 @@
+{
+  "devDependencies": {
+    "@fhevm/hardhat-plugin-v3": "^0.14.2",
+    "@fhevm/sdk": "^0.14.10",
+    "@nomicfoundation/hardhat-ignition": "^3.1.11",
+    "@nomicfoundation/hardhat-toolbox-viem": "^5.0.7",
+    "@types/node": "^22.20.8",
+    "dotenv": "^18.0.10",
+    "hardhat": "^3.25.0",
+    "typescript": "^5.9.3",
+    "viem": "^2.58.15"
+  },
+  "dependencies": {
+    "@fhevm/solidity": "^0.14.9"
+  },
+  "name": "aegis-expense-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Aegis Expense confidential reimbursement contracts and risk tests",
+  "scripts": {
+    "build": "hardhat build",
+    "test": "hardhat test",
+    "deploy:risk": "hardhat ignition deploy --network bscTestnet ignition/modules/RiskAdd.ts"
+  }
+}

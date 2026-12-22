@@ -155,3 +155,12 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Aegis Expense project files
+!.env.example
+artifacts/
+cache/
+coverage/
+types/
+ignition/deployments/
+web/dist/
